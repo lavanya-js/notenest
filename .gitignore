@@ -1,0 +1,18 @@
+# Maven build output
+target/
+
+# Secrets and local config (never commit these)
+.env
+*.env
+k8s/secret.yaml
+
+# Uploaded notes stored while testing locally
+uploads/
+
+# Logs
+*.log
+
+# IDE files
+.idea/
+.vscode/
+*.iml
