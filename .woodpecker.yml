@@ -1,0 +1,55 @@
+# NoteNest CI/CD pipeline (Woodpecker CI v3)
+# Stages: build -> unit tests -> SpotBugs -> docker build -> Grype scan -> push to registry
+
+when:
+  - event: [push, pull_request]
+
+steps:
+  - name: build
+    image: maven:3.9-eclipse-temurin-21
+    commands:
+      - mvn -B -ntp -Dmaven.repo.local=$CI_WORKSPACE/.m2/repository -DskipTests compile
+
+  - name: unit-tests
+    image: maven:3.9-eclipse-temurin-21
+    commands:
+      - mvn -B -ntp -Dmaven.repo.local=$CI_WORKSPACE/.m2/repository test
+
+  - name: spotbugs
+    image: maven:3.9-eclipse-temurin-21
+    commands:
+      - mvn -B -ntp -Dmaven.repo.local=$CI_WORKSPACE/.m2/repository -DskipTests verify
+
+  - name: docker-build
+    image: docker:cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    commands:
+      - docker build --pull -t notenest:ci .
+
+  - name: grype-scan
+    image: docker:cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    commands:
+      - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -e GRYPE_DB_CACHE_DIR=/cache -v grype_cache:/cache anchore/grype:v0.117.0 notenest:ci --fail-on high --only-fixed
+
+  - name: docker-push
+    image: docker:cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      DOCKERHUB_USERNAME:
+        from_secret: dockerhub_username
+      DOCKERHUB_TOKEN:
+        from_secret: dockerhub_token
+    when:
+      - event: push
+        branch: main
+    commands:
+      - TAG=$(echo $CI_COMMIT_SHA | cut -c1-8)
+      - echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+      - docker tag notenest:ci $DOCKERHUB_USERNAME/notenest:$TAG
+      - docker tag notenest:ci $DOCKERHUB_USERNAME/notenest:latest
+      - docker push $DOCKERHUB_USERNAME/notenest:$TAG
+      - docker push $DOCKERHUB_USERNAME/notenest:latest
