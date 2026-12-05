@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign up - NoteNest</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="auth">
+<div class="auth-card">
+  <a class="brand" href="/">Note<span>Nest</span></a>
+  <h2 style="margin-top:18px">Create your account</h2><p class="sub">Share and discover study notes.</p>
+  <div id="alert" class="alert"></div>
+  <form id="form" novalidate>
+    <label for="fullName">Full name</label><input id="fullName" name="fullName" autocomplete="name">
+    <div class="field-error" data-error-for="fullName"></div>
+    <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username">
+    <div class="field-error" data-error-for="email"></div>
+    <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password">
+    <div class="field-error" data-error-for="password"></div>
+    <div class="meta">At least 8 characters, with a letter and a number.</div>
+    <button id="submit" class="btn full" type="submit">Sign up</button>
+  </form>
+  <p class="foot">Already registered? <a href="/login.html">Log in</a></p>
+</div>
+<script src="/js/app.js"></script>
+<script>
+const form = document.getElementById('form'), alertEl = document.getElementById('alert'), btn = document.getElementById('submit');
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  NN.alertBox(alertEl, ''); NN.fieldErrors(form, {});
+  NN.busy(btn, true, 'Creating account');
+  try {
+    await NN.api('/api/auth/register', {method: 'POST', json: {
+      fullName: document.getElementById('fullName').value,
+      email: document.getElementById('email').value,
+      password: document.getElementById('password').value}});
+    NN.alertBox(alertEl, 'Account created! Redirecting to login...', 'success');
+    setTimeout(() => location.href = '/login.html', 1200);
+  } catch (err) {
+    NN.fieldErrors(form, err.fields);
+    NN.alertBox(alertEl, err.message);
+    NN.busy(btn, false);
+  }
+});
+</script>
+</body>
+</html>

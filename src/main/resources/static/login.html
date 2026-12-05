@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in - NoteNest</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="auth">
+<div class="auth-card">
+  <a class="brand" href="/">Note<span>Nest</span></a>
+  <h2 style="margin-top:18px">Welcome back</h2><p class="sub">Log in to access your notes.</p>
+  <div id="alert" class="alert"></div>
+  <form id="form" novalidate>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+    <button id="submit" class="btn full" type="submit">Log in</button>
+  </form>
+  <p class="foot">New here? <a href="/register.html">Create an account</a></p>
+</div>
+<script src="/js/app.js"></script>
+<script>
+const form = document.getElementById('form'), alertEl = document.getElementById('alert'), btn = document.getElementById('submit');
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  NN.alertBox(alertEl, '');
+  const email = document.getElementById('email').value.trim(), password = document.getElementById('password').value;
+  if (!email || !password) { NN.alertBox(alertEl, 'Please enter your email and password'); return; }
+  NN.busy(btn, true, 'Logging in');
+  try {
+    await NN.api('/api/auth/login', {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams({email, password})});
+    location.href = '/dashboard.html';
+  } catch (err) {
+    NN.alertBox(alertEl, err.message);
+    NN.busy(btn, false);
+  }
+});
+</script>
+</body>
+</html>

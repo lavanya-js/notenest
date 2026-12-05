@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NoteNest - Smart Notes Sharing</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="nav"><div class="container">
+  <a class="brand" href="/">Note<span>Nest</span></a>
+  <div class="nav-right"><a class="btn ghost small" href="/login.html">Log in</a><a class="btn small" href="/register.html">Sign up</a></div>
+</div></nav>
+<header class="hero"><div class="container">
+  <h1>Find, share and organise study notes</h1>
+  <p>Upload PDF notes by department, semester and subject, and find what you need in seconds.</p>
+  <a class="btn" href="/register.html">Get started free</a> <a class="btn ghost" href="/login.html">I have an account</a>
+</div></header>
+<main class="container"><section class="features">
+  <div class="feature"><h3>Organised</h3><p>Filter by department, semester, subject and topic.</p></div>
+  <div class="feature"><h3>Searchable</h3><p>Search titles, topics and descriptions instantly.</p></div>
+  <div class="feature"><h3>Safe</h3><p>PDF-only uploads, size limits and role-based access.</p></div>
+</section></main>
+<script src="/js/app.js"></script>
+<script>
+fetch('/api/auth/me', {credentials: 'same-origin'}).then(r => { if (r.ok) location.href = '/dashboard.html'; });
+</script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard - NoteNest</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="nav"><div class="container">
+  <a class="brand" href="/dashboard.html">Note<span>Nest</span></a>
+  <div class="nav-right">
+    <span class="who meta" id="who"></span>
+    <a id="adminLink" class="btn light small" href="/admin.html" style="display:none">Admin</a>
+    <button id="logout" class="btn ghost small" type="button">Log out</button>
+  </div>
+</div></nav>
+
+<main class="container">
+  <div class="page-title">
+    <div class="tabs"><button class="tab active" data-tab="all" type="button">All notes</button><button class="tab" data-tab="mine" type="button">My notes</button></div>
+    <button id="uploadBtn" class="btn" type="button">+ Upload note</button>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <input id="fKey" class="wide" placeholder="Search title, topic or description" aria-label="Search">
+    <select id="fDept" aria-label="Department"></select>
+    <select id="fSem" aria-label="Semester"></select>
+    <select id="fSub" aria-label="Subject"></select>
+    <input id="fTopic" placeholder="Topic" aria-label="Topic">
+  </div>
+
+  <div id="list"></div>
+  <div class="pager" id="pager"></div>
+</main>
+
+<div class="modal-bg" id="formModal"><div class="modal">
+  <h3 id="mHeading">Upload note</h3><p class="meta" id="mSub">PDF only, up to 10 MB.</p>
+  <div id="mAlert" class="alert"></div>
+  <form id="mForm" novalidate>
+    <label for="mTitle">Title</label><input id="mTitle" maxlength="150">
+    <div class="field-error" data-error-for="title"></div>
+    <label for="mDesc">Description (optional)</label><textarea id="mDesc" rows="3" maxlength="1000"></textarea>
+    <div class="field-error" data-error-for="description"></div>
+    <div class="row">
+      <div><label for="mTopic">Topic</label><input id="mTopic" maxlength="150"><div class="field-error" data-error-for="topic"></div></div>
+      <div><label for="mSubject">Subject</label><select id="mSubject"></select><div class="field-error" data-error-for="subjectId"></div></div>
+    </div>
+    <div id="fileRow"><label for="mFile">PDF file</label><input id="mFile" type="file" accept="application/pdf,.pdf"></div>
+    <div class="btns"><button type="button" class="btn light" id="mCancel">Cancel</button><button type="submit" class="btn" id="mSave">Upload</button></div>
+  </form>
+</div></div>
+
+<div class="modal-bg" id="delModal"><div class="modal">
+  <h3>Delete this note?</h3><p class="meta" id="delText">This cannot be undone.</p>
+  <div class="btns"><button type="button" class="btn light" id="delCancel">Cancel</button><button type="button" class="btn danger" id="delOk">Delete</button></div>
+</div></div>
+
+<script src="/js/app.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const state = {tab: 'all', page: 0, size: 9, isAdmin: false, lookups: {departments: [], semesters: [], subjects: []}, notes: {}, editingId: null, deleteId: null};
+
+function opt(v, t) { return '<option value="' + NN.esc(v) + '">' + NN.esc(t) + '</option>'; }
+
+function fillFilters() {
+  $('fDept').innerHTML = opt('', 'All departments') + state.lookups.departments.map(d => opt(d.id, d.name)).join('');
+  $('fSem').innerHTML = opt('', 'All semesters') + state.lookups.semesters.map(s => opt(s.id, s.name)).join('');
+  fillFilterSubjects();
+  $('mSubject').innerHTML = opt('', 'Select a subject') + state.lookups.subjects.map(s => opt(s.id, s.code + ' - ' + s.name)).join('');
+}
+
+function fillFilterSubjects() {
+  const d = $('fDept').value, s = $('fSem').value, cur = $('fSub').value;
+  const list = state.lookups.subjects.filter(x => (!d || String(x.departmentId) === d) && (!s || String(x.semesterId) === s));
+  $('fSub').innerHTML = opt('', 'All subjects') + list.map(x => opt(x.id, x.code + ' - ' + x.name)).join('');
+  if (list.some(x => String(x.id) === cur)) $('fSub').value = cur;
+}
+
+async function load() {
+  const list = $('list');
+  list.innerHTML = '<div class="loading"><span class="spinner dark"></span> Loading notes...</div>';
+  $('pager').innerHTML = '';
+  const p = new URLSearchParams({page: state.page, size: state.size});
+  let url = '/api/notes/mine';
+  if (state.tab === 'all') {
+    url = '/api/notes';
+    [['keyword', 'fKey'], ['topic', 'fTopic'], ['departmentId', 'fDept'], ['semesterId', 'fSem'], ['subjectId', 'fSub']]
+      .forEach(([k, id]) => { const v = $(id).value.trim(); if (v) p.set(k, v); });
+  }
+  try {
+    render(await NN.api(url + '?' + p.toString()));
+  } catch (e) {
+    list.innerHTML = '<div class="empty">' + NN.esc(e.message) + '</div>';
+  }
+}
+
+function card(n) {
+  state.notes[n.id] = n;
+  const canEdit = n.canModify && (state.tab === 'mine' || !state.isAdmin);
+  return '<article class="note"><h3>' + NN.esc(n.title) + '</h3>' +
+    '<div class="chips"><span class="chip">' + NN.esc(n.subjectCode) + '</span><span class="chip gray">Sem ' + n.semesterNumber + '</span><span class="chip gray">' + NN.esc(n.departmentName) + '</span></div>' +
+    '<p class="desc">' + NN.esc(n.description || 'No description') + '</p>' +
+    '<div class="meta">Topic: ' + NN.esc(n.topic) + '<br>By ' + NN.esc(n.uploadedByName) + ' &middot; ' + NN.date(n.createdAt) + ' &middot; ' + NN.size(n.fileSize) + '</div>' +
+    '<div class="actions"><a class="btn small" href="/api/notes/' + n.id + '/download">Download</a>' +
+    (canEdit ? '<button class="btn small light" type="button" data-act="edit" data-id="' + n.id + '">Edit</button>' : '') +
+    (n.canModify ? '<button class="btn small danger" type="button" data-act="del" data-id="' + n.id + '">Delete</button>' : '') +
+    '</div></article>';
+}
+
+function render(res) {
+  state.notes = {};
+  const list = $('list');
+  if (!res.content.length) {
+    list.innerHTML = '<div class="empty"><div class="big">&#128196;</div><h3>No notes found</h3><p>' +
+      (state.tab === 'mine' ? 'You have not uploaded any notes yet.' : 'Try different filters, or upload the first note.') + '</p></div>';
+    return;
+  }
+  list.innerHTML = '<div class="grid">' + res.content.map(card).join('') + '</div>';
+  if (res.totalPages > 1) {
+    $('pager').innerHTML = '<button class="btn light small" id="prev" type="button"' + (res.page === 0 ? ' disabled' : '') + '>Previous</button>' +
+      '<span class="meta">Page ' + (res.page + 1) + ' of ' + res.totalPages + '</span>' +
+      '<button class="btn light small" id="next" type="button"' + (res.page + 1 >= res.totalPages ? ' disabled' : '') + '>Next</button>';
+    $('prev').onclick = () => { state.page--; load(); };
+    $('next').onclick = () => { state.page++; load(); };
+  }
+}
+
+function openForm(note) {
+  state.editingId = note ? note.id : null;
+  NN.alertBox($('mAlert'), ''); NN.fieldErrors($('mForm'), {});
+  $('mHeading').textContent = note ? 'Edit note' : 'Upload note';
+  $('mSub').textContent = note ? 'Update the details of your note.' : 'PDF only, up to 10 MB.';
+  $('mSave').textContent = note ? 'Save changes' : 'Upload';
+  $('fileRow').style.display = note ? 'none' : 'block';
+  $('mTitle').value = note ? note.title : '';
+  $('mDesc').value = note && note.description ? note.description : '';
+  $('mTopic').value = note ? note.topic : '';
+  $('mSubject').value = note ? String(note.subjectId) : '';
+  $('mFile').value = '';
+  $('formModal').classList.add('show');
+}
+
+function closeForm() { $('formModal').classList.remove('show'); }
+
+$('mForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  NN.alertBox($('mAlert'), ''); NN.fieldErrors($('mForm'), {});
+  const btn = $('mSave');
+  const editing = state.editingId !== null;
+  NN.busy(btn, true, editing ? 'Saving' : 'Uploading');
+  try {
+    if (editing) {
+      await NN.api('/api/notes/' + state.editingId, {method: 'PUT', json: {
+        title: $('mTitle').value, description: $('mDesc').value, topic: $('mTopic').value,
+        subjectId: $('mSubject').value ? Number($('mSubject').value) : null}});
+      NN.toast('Note updated', 'success');
+    } else {
+      const f = $('mFile').files[0];
+      if (!f) throw new Error('Please choose a PDF file to upload');
+      if (!/\.pdf$/i.test(f.name)) throw new Error('Only PDF files are allowed');
+      if (f.size > 10 * 1024 * 1024) throw new Error('File is too large. The maximum size is 10 MB');
+      const fd = new FormData();
+      fd.append('title', $('mTitle').value);
+      fd.append('description', $('mDesc').value);
+      fd.append('topic', $('mTopic').value);
+      fd.append('subjectId', $('mSubject').value);
+      fd.append('file', f);
+      await NN.api('/api/notes', {method: 'POST', body: fd});
+      NN.toast('Note uploaded successfully', 'success');
+    }
+    closeForm();
+    load();
+  } catch (err) {
+    NN.fieldErrors($('mForm'), err.fields);
+    NN.alertBox($('mAlert'), err.message);
+  } finally {
+    NN.busy(btn, false);
+  }
+});
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const note = state.notes[b.dataset.id];
+  if (!note) return;
+  if (b.dataset.act === 'edit') openForm(note);
+  if (b.dataset.act === 'del') {
+    state.deleteId = note.id;
+    $('delText').textContent = 'Delete "' + note.title + '"? This cannot be undone.';
+    $('delModal').classList.add('show');
+  }
+});
+
+$('delCancel').onclick = () => $('delModal').classList.remove('show');
+$('delOk').onclick = async () => {
+  const btn = $('delOk');
+  NN.busy(btn, true, 'Deleting');
+  try {
+    await NN.api('/api/notes/' + state.deleteId, {method: 'DELETE'});
+    NN.toast('Note deleted', 'success');
+    $('delModal').classList.remove('show');
+    load();
+  } catch (err) {
+    NN.toast(err.message, 'error');
+    $('delModal').classList.remove('show');
+  } finally {
+    NN.busy(btn, false);
+  }
+};
+
+$('uploadBtn').onclick = () => openForm(null);
+$('mCancel').onclick = closeForm;
+
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  state.tab = t.dataset.tab; state.page = 0;
+  $('toolbar').style.display = state.tab === 'all' ? 'grid' : 'none';
+  load();
+}));
+
+let timer;
+const reload = () => { clearTimeout(timer); timer = setTimeout(() => { state.page = 0; load(); }, 300); };
+$('fKey').addEventListener('input', reload);
+$('fTopic').addEventListener('input', reload);
+$('fDept').addEventListener('change', () => { fillFilterSubjects(); reload(); });
+$('fSem').addEventListener('change', () => { fillFilterSubjects(); reload(); });
+$('fSub').addEventListener('change', reload);
+
+$('logout').onclick = async () => {
+  try { await NN.api('/api/auth/logout', {method: 'POST'}); } catch (e) { /* ignore */ }
+  location.href = '/';
+};
+
+(async function init() {
+  const me = await NN.api('/api/auth/me');
+  state.isAdmin = me.role === 'ROLE_ADMIN';
+  $('who').textContent = me.email;
+  if (state.isAdmin) $('adminLink').style.display = 'inline-flex';
+  state.lookups = await NN.api('/api/lookups');
+  fillFilters();
+  load();
+})();
+</script>
+</body>
+</html>
