@@ -21,7 +21,7 @@ public class SecurityConfig {
         http
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/", "/index.html", "/login.html", "/register.html",
-                        "/css/**", "/js/**", "/images/**", "/favicon.ico").permitAll()
+                        "/css/**", "/js/**", "/images/**", "/favicon.ico", "/error").permitAll()
                 .requestMatchers("/api/auth/register", "/api/auth/csrf").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                 .requestMatchers("/api/admin/**", "/admin.html").hasRole("ADMIN")
@@ -60,7 +60,9 @@ public class SecurityConfig {
                 .defaultAuthenticationEntryPointFor(
                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                         request -> request.getRequestURI().startsWith("/api/"))
-                .authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint("/login.html")));
+                .defaultAuthenticationEntryPointFor(
+                        new LoginUrlAuthenticationEntryPoint("/login.html"),
+                        request -> true));
 
         return http.build();
     }
