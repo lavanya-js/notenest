@@ -1,5 +1,5 @@
+
 # NoteNest CI/CD pipeline (Woodpecker CI v3)
-# Stages: build -> unit tests -> SpotBugs -> docker build -> Grype scan -> push to registry
 
 when:
   - event: [push, pull_request]
@@ -25,14 +25,14 @@ steps:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     commands:
-      - docker build --pull -t notenest:ci .
+      - docker build --pull --no-cache -t notenest:ci .
 
   - name: grype-scan
     image: docker:cli
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     commands:
-      - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -e GRYPE_DB_CACHE_DIR=/cache -v grype_cache:/cache anchore/grype:v0.117.0 notenest:ci --fail-on high --only-fixed
+      - docker run --rm -v /var/run/docker.sock:/var/run/docker.sock anchore/grype:v0.117.0 notenest:ci --fail-on high --only-fixed
 
   - name: docker-push
     image: docker:cli
